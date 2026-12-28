@@ -450,7 +450,8 @@ W.media = {
     const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
     const paintLyric = (m) => {
       if (!lyricEl) return;
-      const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
+      const hasPos = !!(m && (Number(m.durMs) > 0 || m.posKnown === true));
+      const at = lyricLines.length && hasPos ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
       const line = at >= 0 ? lyricLines[at].text : '';
       lyricEl.hidden = !line;
       if (line) { if (lyricEl.textContent !== line) lyricEl.textContent = line; }
@@ -858,6 +859,8 @@ W.media = {
             const pos = mediaPosMs(m);
             q('.fill').style.width = m.playing ? '100%' : '0';
             setText(q('.m-pos'), fmtTime(pos));
+          } else if (m.posKnown === true) {
+            paintLyric(m);
           }
           return;
         }
