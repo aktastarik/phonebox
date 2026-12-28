@@ -1,4 +1,4 @@
-#if WINDOWS
+﻿#if WINDOWS
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using NAudio.Wave;
@@ -226,8 +226,8 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
             var properties = await session.TryGetMediaPropertiesAsync();
             var info = session.GetPlaybackInfo();
             var timeline = session.GetTimelineProperties();
-            var duration = Math.Max(0, (long)(timeline.EndTime - timeline.StartTime).TotalMilliseconds);
-            var position = (long)(timeline.Position - timeline.StartTime).TotalMilliseconds;
+            var duration = Math.Max(0, (long)(timeline.EndTime - timeline.StartTime).TotalMilliseconds);`n            var elapsedMs = timeline.LastUpdatedTime.Year > 2000`n                ? (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalMilliseconds`n                : 0;`n            // do not clamp to duration when duration == 0: a zero-length player may still report a live advancing position`n            var position = MediaTimeline.AdvancePositionMs(`n                Math.Max(0, (long)(timeline.Position - timeline.StartTime).TotalMilliseconds),`n                elapsedMs, playing, info.PlaybackRate, duration);;
+            
             if (info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
                 position += (long)Math.Max(0, (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalMilliseconds);
             var track = StreamTimelines.Shared.Read(session.SourceAppUserModelId, properties.Title, properties.Artist,
