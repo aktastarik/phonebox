@@ -6,8 +6,9 @@ namespace PhoneBox.Agent;
 /// amount, so it only ever grows and says nothing about the track. This notices such a timeline (the length rises
 /// together with the position while playing) and then reports the position counted from where the current track began
 /// (the position when its title changed) and no length at all. Other players (some Electron streaming apps) report an
-/// advancing track position with no length (<c>durMs == 0</c>); once movement while playing is observed, <see cref="PositionKnown"/>
-/// is set so synced lyrics can still follow the track. A player with a normal timeline is passed through untouched.
+/// advancing track position with no length (<c>durMs == 0</c>); once the player itself reports movement, <see cref="PositionKnown"/>
+/// is set so synced lyrics can still follow the track. A radio's clock moves too, but goes on when the title changes:
+/// from then on it says nothing about the track, until it starts near zero again. A player with a normal timeline is passed through untouched.
 /// </summary>
 internal sealed class StreamTimeline
 {
@@ -19,14 +20,15 @@ internal sealed class StreamTimeline
     private const long BackMs = 15_000, AheadMs = 30_000;
     // a position this small is the start of a track on any timeline
     private const long NearStartMs = 5_000;
-    // a zero-length timeline counts as live once its position advances this far while playing (confirms on the next 1 s poll)
+    // a zero-length timeline counts as live once the player's own position moved this far while playing. Not the position
+    // counted on from the player's last update: that one moves for a frozen player too
     private const long LiveAdvanceMs = 500;
 
     private string? _source;
     private (string? Title, string? Artist)? _track;
     private long _base, _refPos, _refDur, _lastPos;
-    private long _zeroDurRef = -1;
-    private bool _stream, _sawStart, _livePos;
+    private long _zeroRef = -1, _lastRaw;
+    private bool _stream, _sawStart, _livePos, _ofTrack;
 
     /// <summary>What to add to a position on the track to get the player's own position (0 for a normal timeline).</summary>
     public long Base => _stream ? _base : 0;
@@ -37,12 +39,14 @@ internal sealed class StreamTimeline
     /// <summary>The track's position is right although the player gives no length: either a session timeline whose start
     /// was seen (not the track that was already playing when the agent first looked), or a zero-length timeline whose
     /// position is advancing while playing.</summary>
-    public bool PositionKnown => _stream ? _sawStart : _livePos;
+    public bool PositionKnown => _stream ? _sawStart : _livePos && _ofTrack;
 
+    /// <param name="rawMs">The position as the player last gave it, without the time since (<paramref name="posMs"/> when absent).</param>
     /// <param name="gap">The player was not looked at for a while, so a new track may have begun long ago.</param>
-    public (long PosMs, long DurMs) Apply(string source, (string? Title, string? Artist) track, long posMs, long durMs, bool playing, bool gap = false)
+    public (long PosMs, long DurMs) Apply(string source, (string? Title, string? Artist) track, long posMs, long durMs, bool playing, bool gap = false, long? rawMs = null)
     {
-        if (source != _source) { _source = source; _track = null; _stream = false; _livePos = false; _zeroDurRef = -1; }
+        var raw = rawMs ?? posMs;
+        if (source != _source) { _source = source; _track = null; _stream = false; _livePos = false; _zeroRef = -1; }
         if (track != _track)
         {
             // the clock jumped: another page of the same browser took over, with a timeline of its own, and its track may have
@@ -51,10 +55,12 @@ internal sealed class StreamTimeline
             _sawStart = _track is not null && !gap && (goesOn || posMs < NearStartMs);
             // (after a gap the session's clock may be far ahead, but it is never behind)
             if (_stream && (posMs < _lastPos - BackMs || (!gap && !goesOn))) _stream = false;
+            // without a length: the first track seen is taken as it is, a later one only when the clock started again for it
+            _ofTrack = _track is null || posMs < NearStartMs || posMs < _lastPos - BackMs;
             _track = track;
             _base = posMs;
             _livePos = false;
-            _zeroDurRef = !_stream && durMs <= 0 && playing && posMs >= 0 ? posMs : -1;
+            _zeroRef = -1;
             if (!_stream) { _refPos = posMs; _refDur = durMs; }
         }
         else if (playing)
@@ -67,8 +73,6 @@ internal sealed class StreamTimeline
                 if (dDur >= dPos * 0.6)
                 {
                     _stream = true;
-                    _livePos = false;
-                    _zeroDurRef = -1;
                     _refPos = posMs;
                     _refDur = durMs;
                 }
@@ -84,37 +88,14 @@ internal sealed class StreamTimeline
                     _refDur = durMs;
                 }
             }
-
-            if (_stream || durMs > 0)
-            {
-                _livePos = false;
-                _zeroDurRef = -1;
-            }
-            else if (posMs <= 0)
-            {
-                // stuck at 0 while playing: the player is not reporting a live position
-                if (_lastPos <= 0) _livePos = false;
-                _zeroDurRef = 0;
-            }
-            else if (gap && !_livePos)
-            {
-                _zeroDurRef = posMs;
-            }
-            else if (_zeroDurRef < 0 || posMs < _zeroDurRef)
-            {
-                _zeroDurRef = posMs;
-            }
-            else if (posMs - _zeroDurRef >= LiveAdvanceMs)
-            {
-                _livePos = true;
-            }
         }
-        else
-        {
-            // paused: keep a confirmed live position so lyrics stay on the paused line, unless a real length arrived
-            if (_stream || durMs > 0) _livePos = false;
-            _zeroDurRef = -1;
-        }
+        if (posMs < NearStartMs) _ofTrack = true; // the title can change a moment before the clock starts again
+        if (_stream || durMs > 0) { _livePos = false; _zeroRef = -1; }
+        else if (!playing) _zeroRef = -1; // paused: a position that was live stays, so the lyrics stay on their line
+        else if (raw <= 0 && _lastRaw <= 0) { _livePos = false; _zeroRef = 0; } // no position at all
+        else if (_zeroRef < 0 || raw < _zeroRef) _zeroRef = Math.Max(0, raw);
+        else if (raw - _zeroRef >= LiveAdvanceMs) _livePos = true;
+        _lastRaw = raw;
         _lastPos = posMs;
         return _stream ? (Math.Max(0, posMs - _base), 0) : (posMs, durMs);
     }
@@ -139,7 +120,7 @@ internal sealed class StreamTimelines
     /// <param name="PositionKnown">There is no length, but the position is right.</param>
     public readonly record struct Reading(long PosMs, long DurMs, bool PositionKnown);
 
-    public Reading Read(string source, string? title, string? artist, long posMs, long durMs, bool playing, long? nowMs = null)
+    public Reading Read(string source, string? title, string? artist, long posMs, long durMs, bool playing, long? nowMs = null, long? rawMs = null)
     {
         lock (_gate)
         {
@@ -152,7 +133,7 @@ internal sealed class StreamTimelines
             var gap = now - p.Seen > GapMs;
             _players[source] = (p.Timeline, now);
             // not the album: one that arrives a moment after the title would move the start of the track
-            var (pos, dur) = p.Timeline.Apply(source, (title, artist), posMs, durMs, playing, gap);
+            var (pos, dur) = p.Timeline.Apply(source, (title, artist), posMs, durMs, playing, gap, rawMs);
             // a track whose start nobody saw has no position to show, like one from a player without a timeline
             if (p.Timeline.IsSession && !p.Timeline.PositionKnown) pos = 0;
             return new(pos, dur, p.Timeline.PositionKnown);

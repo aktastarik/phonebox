@@ -275,11 +275,10 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
                 ? (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalMilliseconds
                 : 0;
             // do not clamp to duration when duration == 0: a zero-length player may still report a live advancing position
-            var position = MediaTimeline.AdvancePositionMs(
-                Math.Max(0, (long)(timeline.Position - timeline.StartTime).TotalMilliseconds),
-                elapsedMs, playing, info.PlaybackRate, duration);
+            var raw = Math.Max(0, (long)(timeline.Position - timeline.StartTime).TotalMilliseconds);
+            var position = MediaTimeline.AdvancePositionMs(raw, elapsedMs, playing, info.PlaybackRate, duration);
             var track = StreamTimelines.Shared.Read(session.SourceAppUserModelId, properties.Title, properties.Artist,
-                position, duration, playing);
+                position, duration, playing, rawMs: raw);
             // a player whose timeline spans the whole session gives no length, so there is nothing to draw a seek bar on
             var spansSession = duration > 0 && track.DurMs == 0;
             var name = session.SourceAppUserModelId;

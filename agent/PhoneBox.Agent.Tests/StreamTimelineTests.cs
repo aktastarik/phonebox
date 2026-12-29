@@ -315,4 +315,40 @@ public sealed class StreamTimelineTests
         Assert.Equal(new(0, 0, false), all.Read("Radio.exe", "Station", "", 0, 0, true, 1_000));
         Assert.Equal(new(0, 0, false), all.Read("Radio.exe", "Station", "", 0, 0, true, 2_000));
     }
+
+    [Fact]
+    public void APositionCountedOnForAFrozenPlayerIsNotLive()
+    {
+        var t = new StreamTimeline();
+        // the player said 40 s once; the agent counts on from there
+        for (var i = 0; i < 20; i++) t.Apply("Frozen.exe", ("Track", "Artist"), 40_000 + i * 1_000, 0, true, rawMs: 40_000);
+        Assert.False(t.PositionKnown);
+        // one that updates every ten seconds is live with its next update
+        t.Apply("Frozen.exe", ("Track", "Artist"), 60_200, 0, true, rawMs: 60_000);
+        Assert.True(t.PositionKnown);
+    }
+
+    [Fact]
+    public void ARadiosClockSaysNothingAboutTheNextTitle()
+    {
+        var t = new StreamTimeline();
+        for (var s = 0; s <= 90; s++) t.Apply("Radio.exe", ("One", null), s * 1_000, 0, true);
+        for (var s = 91; s <= 120; s++)
+        {
+            t.Apply("Radio.exe", ("Two", null), s * 1_000, 0, true);
+            Assert.False(t.PositionKnown);
+        }
+    }
+
+    [Fact]
+    public void ATitleThatComesBeforeTheClockStartsAgainIsFollowed()
+    {
+        var t = new StreamTimeline();
+        for (var s = 100; s <= 200; s++) t.Apply("BitChord.exe", ("One", "Artist"), s * 1_000, 0, true);
+        t.Apply("BitChord.exe", ("Two", "Artist"), 201_000, 0, true);
+        Assert.False(t.PositionKnown);
+        t.Apply("BitChord.exe", ("Two", "Artist"), 500, 0, true);
+        t.Apply("BitChord.exe", ("Two", "Artist"), 1_500, 0, true);
+        Assert.True(t.PositionKnown);
+    }
 }
