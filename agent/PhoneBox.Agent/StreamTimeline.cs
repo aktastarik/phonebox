@@ -56,7 +56,7 @@ internal sealed class StreamTimeline
             // (after a gap the session's clock may be far ahead, but it is never behind)
             if (_stream && (posMs < _lastPos - BackMs || (!gap && !goesOn))) _stream = false;
             // without a length: the first track seen is taken as it is, a later one only when the clock started again for it
-            _ofTrack = _track is null || posMs < NearStartMs || posMs < _lastPos - BackMs;
+            _ofTrack = _track is null || posMs < NearStartMs || raw < _lastRaw - BackMs;
             _track = track;
             _base = posMs;
             _livePos = false;

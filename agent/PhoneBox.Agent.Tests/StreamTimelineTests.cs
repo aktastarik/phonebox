@@ -351,4 +351,15 @@ public sealed class StreamTimelineTests
         t.Apply("BitChord.exe", ("Two", "Artist"), 1_500, 0, true);
         Assert.True(t.PositionKnown);
     }
+
+    [Fact]
+    public void AnEstimateThatRanAheadIsNoRestartOfTheClock()
+    {
+        var t = new StreamTimeline();
+        t.Apply("Radio.exe", ("One", null), 200_000, 0, true, rawMs: 200_000);
+        t.Apply("Radio.exe", ("One", null), 221_000, 0, true, rawMs: 201_000);
+        t.Apply("Radio.exe", ("Two", null), 202_000, 0, true, rawMs: 202_000);
+        t.Apply("Radio.exe", ("Two", null), 203_000, 0, true, rawMs: 203_000);
+        Assert.False(t.PositionKnown);
+    }
 }
