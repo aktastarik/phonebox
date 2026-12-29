@@ -353,6 +353,22 @@ public sealed class StreamTimelineTests
     }
 
     [Fact]
+    public void AClockThatStartsAgainHasToMoveBeforeItIsTrusted()
+    {
+        var t = new StreamTimeline();
+        t.Apply("BitChord.exe", ("One", "Artist"), 200_000, 0, true);
+        t.Apply("BitChord.exe", ("Two", "Artist"), 201_000, 0, true);
+        t.Apply("BitChord.exe", ("Two", "Artist"), 202_000, 0, true); // still the clock from before
+        for (var i = 0; i < 3; i++)
+        {
+            t.Apply("BitChord.exe", ("Two", "Artist"), 500, 0, true);
+            Assert.False(t.PositionKnown);
+        }
+        t.Apply("BitChord.exe", ("Two", "Artist"), 1_500, 0, true);
+        Assert.True(t.PositionKnown);
+    }
+
+    [Fact]
     public void AnEstimateThatRanAheadIsNoRestartOfTheClock()
     {
         var t = new StreamTimeline();

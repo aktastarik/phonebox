@@ -89,7 +89,13 @@ internal sealed class StreamTimeline
                 }
             }
         }
-        if (posMs < NearStartMs) _ofTrack = true; // the title can change a moment before the clock starts again
+        if (posMs < NearStartMs && !_ofTrack)
+        {
+            // the title can change a moment before the clock starts again; that it moved before says nothing about the new clock
+            _ofTrack = true;
+            _livePos = false;
+            _zeroRef = -1;
+        }
         if (_stream || durMs > 0) { _livePos = false; _zeroRef = -1; }
         else if (!playing) _zeroRef = -1; // paused: a position that was live stays, so the lyrics stay on their line
         else if (raw <= 0 && _lastRaw <= 0) { _livePos = false; _zeroRef = 0; } // no position at all
